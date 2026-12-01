@@ -162,6 +162,7 @@ impl Trace {
             started_at: self.started_at,
             duration,
             status,
+            status_code: f.status,
             spans,
             memory_mb: (memory_bytes as f64 / (1024.0 * 1024.0)).round() as u64,
             response_bytes: f.response_bytes,
@@ -181,6 +182,8 @@ pub(crate) struct TraceData {
     started_at: SystemTime,
     duration: Duration,
     status: &'static str,
+    /// The HTTP response status; 0 when there is none (jobs, gRPC).
+    status_code: u16,
     spans: Vec<Span>,
     memory_mb: u64,
     response_bytes: u64,
@@ -210,6 +213,9 @@ impl TraceData {
             })
             .collect();
         let mut meta = Map::new();
+        if self.status_code > 0 {
+            meta.insert("statusCode".into(), json!(self.status_code));
+        }
         if self.memory_mb > 0 {
             meta.insert("memoryMb".into(), json!(self.memory_mb));
         }
