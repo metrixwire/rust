@@ -99,7 +99,11 @@ impl Transport {
     fn send(&self, batch: Vec<TraceData>, timeout: Duration) {
         let _guard = self.send.lock();
         let traces: Vec<serde_json::Value> = batch.into_iter().map(TraceData::into_json).collect();
-        let body = serde_json::json!({ "traces": traces }).to_string();
+        let mut envelope = serde_json::json!({ "traces": traces });
+        if !self.cfg.environment.is_empty() {
+            envelope["environment"] = self.cfg.environment.clone().into();
+        }
+        let body = envelope.to_string();
         let agent = self.agent.get_or_init(|| {
             ureq::Agent::config_builder()
                 .timeout_global(Some(SEND_TIMEOUT))

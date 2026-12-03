@@ -29,6 +29,7 @@ struct State {
     // Index of the first span after the last transaction ended.
     tx_mark: usize,
     alloc_bytes: u64,
+    visitor: Option<Value>,
     finished: bool,
 }
 
@@ -76,6 +77,13 @@ impl Trace {
         let mut s = self.state();
         if s.route.is_none() && !route.is_empty() {
             s.route = Some(route);
+        }
+    }
+
+    /// Raw request facts (client IP, user agent, …); the collector enriches them.
+    pub fn set_visitor(&self, visitor: Option<Value>) {
+        if visitor.is_some() && crate::sdk().is_some_and(|s| s.visitor) {
+            self.state().visitor = visitor;
         }
     }
 
@@ -133,7 +141,7 @@ impl Trace {
     /// Close the trace and hand it to the transport. Only the first call counts.
     pub fn finish(&self, f: Finish) {
         let duration = self.start.elapsed();
-        let (route, spans, exception, alloc) = {
+        let (route, spans, exception, alloc, visitor) = {
             let mut s = self.state();
             if s.finished {
                 return;
@@ -144,6 +152,7 @@ impl Trace {
                 std::mem::take(&mut s.spans),
                 s.exception.take(),
                 s.alloc_bytes,
+                s.visitor.take(),
             )
         };
         let memory_bytes = if crate::memory::counting() {
@@ -167,6 +176,7 @@ impl Trace {
             memory_mb: (memory_bytes as f64 / (1024.0 * 1024.0)).round() as u64,
             response_bytes: f.response_bytes,
             exception,
+            visitor,
         };
         if let Some(sdk) = crate::sdk() {
             sdk.transport.enqueue_lazy(trace);
@@ -188,6 +198,7 @@ pub(crate) struct TraceData {
     memory_mb: u64,
     response_bytes: u64,
     exception: Option<Value>,
+    visitor: Option<Value>,
 }
 
 impl TraceData {
@@ -224,6 +235,9 @@ impl TraceData {
         }
         if let Some(exc) = self.exception {
             meta.insert("exception".into(), exc);
+        }
+        if let Some(v) = self.visitor {
+            meta.insert("visitor".into(), v);
         }
         let mut out = json!({
             "route": self.route,

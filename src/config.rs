@@ -15,6 +15,10 @@ pub(crate) struct Config {
     pub api_key: String,
     pub endpoint: String,
     pub enabled: bool,
+    /// `METRIXWIRE_ENVIRONMENT`: free-form label for where this app runs.
+    pub environment: String,
+    /// `METRIXWIRE_VISITOR=off` stops forwarding request context.
+    pub visitor: bool,
 }
 
 impl Config {
@@ -25,6 +29,13 @@ impl Config {
             api_key: key,
             endpoint: normalize_endpoint(std::env::var("METRIXWIRE_ENDPOINT").ok().as_deref()),
             enabled,
+            environment: std::env::var("METRIXWIRE_ENVIRONMENT")
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .take(64)
+                .collect(),
+            visitor: parse_bool(std::env::var("METRIXWIRE_VISITOR").ok().as_deref(), true),
         }
     }
 }

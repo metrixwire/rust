@@ -67,6 +67,24 @@ where
         if let Some(pattern) = req.match_pattern() {
             trace.set_route(format!("{method} {pattern}"));
         }
+        {
+            let headers = req.headers();
+            let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+            let version = match req.version() {
+                actix_web::http::Version::HTTP_10 => "1.0",
+                actix_web::http::Version::HTTP_11 => "1.1",
+                actix_web::http::Version::HTTP_2 => "2",
+                actix_web::http::Version::HTTP_3 => "3",
+                _ => "",
+            };
+            let secure = Some(req.connection_info().scheme() == "https");
+            trace.set_visitor(crate::visitor::from_headers(
+                get,
+                req.peer_addr().map(|a| a.ip().to_string()),
+                (!version.is_empty()).then_some(version),
+                secure,
+            ));
+        }
         let fut = Scoped::new(self.service.call(req), trace.clone());
         Box::pin(async move {
             let res = fut.await;

@@ -88,6 +88,9 @@ where
         if let Some(r) = route.filter(|_| !grpc) {
             trace.set_route(format!("{method} {r}"));
         }
+        if !grpc {
+            trace.set_visitor(visitor_of(&req));
+        }
         req.extensions_mut().insert(Traced(trace.clone()));
         ResponseFuture {
             inner: Inner::Traced {
@@ -96,6 +99,23 @@ where
             },
         }
     }
+}
+
+/// Who sent the request, from its headers (and the peer address when a layer
+/// above put one in the extensions).
+fn visitor_of<B>(req: &Request<B>) -> Option<serde_json::Value> {
+    let headers = req.headers();
+    let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let version = match req.version() {
+        http::Version::HTTP_09 => "0.9",
+        http::Version::HTTP_10 => "1.0",
+        http::Version::HTTP_11 => "1.1",
+        http::Version::HTTP_2 => "2",
+        http::Version::HTTP_3 => "3",
+        _ => "",
+    };
+    let secure = req.uri().scheme_str().map(|s| s == "https");
+    crate::visitor::from_headers(get, None, (!version.is_empty()).then_some(version), secure)
 }
 
 #[cfg(feature = "axum")]

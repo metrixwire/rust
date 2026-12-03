@@ -31,6 +31,7 @@ mod scope;
 mod source;
 mod trace;
 mod transport;
+mod visitor;
 
 #[cfg(feature = "actix")]
 mod actix_mw;
@@ -57,6 +58,8 @@ use std::time::Duration;
 
 pub(crate) struct Sdk {
     pub transport: transport::Transport,
+    /// Forward request context (client IP, user agent, …) with each trace.
+    pub visitor: bool,
 }
 
 static SDK: OnceLock<Option<Sdk>> = OnceLock::new();
@@ -72,6 +75,7 @@ pub(crate) fn sdk() -> Option<&'static Sdk> {
             return None;
         }
         Some(Sdk {
+            visitor: cfg.visitor,
             transport: transport::Transport::new(cfg),
         })
     })
